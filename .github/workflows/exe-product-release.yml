@@ -1,0 +1,181 @@
+name: .exe PARALLAX Cross-Platform Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci && npm run build:static
+        working-directory: web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: web/out
+
+  binaries:
+    needs: frontend
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: linux, arch: amd64 }
+          - { os: linux, arch: arm64 }
+          - { os: darwin, arch: amd64 }
+          - { os: darwin, arch: arm64 }
+          - { os: windows, arch: amd64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-dist
+          path: server/webui/dist
+      - name: Build platform binary
+        env:
+          ARTEX_BUILD_VERSION: ${{ github.ref_name }}
+          ARTEX_SKIP_FRONTEND: "1"
+          ARTEX_SKIP_NPM_CI: "1"
+          ARTEX_COMPRESS: "0"
+        run: ./build.sh --target "${{ matrix.os }}/${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binary-${{ matrix.os }}-${{ matrix.arch }}
+          path: dist/artex-${{ matrix.os }}-${{ matrix.arch }}/*
+
+  windows-installer:
+    needs: binaries
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-windows-amd64
+          path: dist/artex-windows-amd64
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Build Windows installer
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          New-Item -ItemType Directory -Force -Path dist/installers | Out-Null
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$version" "/DBinaryPath=..\..\dist\artex-windows-amd64\artex.exe" packaging\windows\EXE-Elite.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: dist/installers/PARALLAX-Setup-x64.exe
+
+  macos-packages:
+    needs: binaries
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-darwin-amd64
+          path: staging/darwin-amd64
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-darwin-arm64
+          path: staging/darwin-arm64
+      - name: Assemble macOS packages
+        env:
+          VERSION: ${{ github.ref_name }}
+        run: |
+          VERSION="${VERSION#v}"
+          mkdir -p "dist/PARALLAX-macOS"
+          cp staging/darwin-amd64/artex "dist/PARALLAX-macOS/artex-intel"
+          cp staging/darwin-arm64/artex "dist/PARALLAX-macOS/artex-apple-silicon"
+          cat > "dist/PARALLAX-macOS/README-FIRST.txt" <<'EOF'
+          .exe PARALLAX — macOS binaries
+          Intel Macs: run ./artex-intel
+          Apple Silicon Macs: run ./artex-apple-silicon
+          These are platform server binaries. PostgreSQL, Docker and the sandbox images
+          are separate prerequisites. See the full installation guide in the source repo.
+          This initial package is not Developer ID signed or notarised.
+          EOF
+          chmod +x dist/PARALLAX-macOS/artex-intel dist/PARALLAX-macOS/artex-apple-silicon
+          ditto -c -k --sequesterRsrc --keepParent dist/PARALLAX-macOS "dist/PARALLAX-macOS-${VERSION}.zip"
+          hdiutil create -volname ".exe PARALLAX ${VERSION}" -srcfolder dist/PARALLAX-macOS -ov -format UDZO "dist/PARALLAX-macOS-${VERSION}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: |
+            dist/*.dmg
+            dist/*.zip
+
+  linux-packages:
+    needs: binaries
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.arch }}
+          path: staging
+      - name: Create Linux archive
+        env:
+          VERSION: ${{ github.ref_name }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          VERSION="${VERSION#v}"
+          mkdir -p "dist/PARALLAX-linux-${ARCH}"
+          cp staging/artex "dist/PARALLAX-linux-${ARCH}/artex"
+          chmod +x "dist/PARALLAX-linux-${ARCH}/artex"
+          cp README.md LICENSE "dist/PARALLAX-linux-${ARCH}/"
+          tar -czf "dist/PARALLAX-linux-${ARCH}-${VERSION}.tar.gz" -C dist "PARALLAX-linux-${ARCH}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package-linux-${{ matrix.arch }}
+          path: dist/*.tar.gz
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [windows-installer, macos-packages, linux-packages]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: installer-windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-macos
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: package-linux-*
+          merge-multiple: true
+          path: dist
+      - name: Generate SHA-256 checksums
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*
+          generate_release_notes: true

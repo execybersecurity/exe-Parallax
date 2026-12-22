@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+<title id="title">.exe PARALLAX mark</title><desc id="desc">A silver geometric prism with an electric-blue targeting aperture on a midnight navy field.</desc>
+<defs>
+ <linearGradient id="silver" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".48" stop-color="#DCE5EF"/><stop offset="1" stop-color="#7892AB"/></linearGradient>
+ <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8AD7FF"/><stop offset="1" stop-color="#1679D8"/></linearGradient>
+ <radialGradient id="glow"><stop stop-color="#168DFF" stop-opacity=".42"/><stop offset="1" stop-color="#168DFF" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" rx="92" fill="#081624"/>
+<circle cx="256" cy="256" r="196" fill="url(#glow)"/>
+<circle cx="256" cy="256" r="153" fill="none" stroke="#1C6EAB" stroke-width="3" opacity=".55"/>
+<circle cx="256" cy="256" r="121" fill="none" stroke="#55B8FF" stroke-width="2" opacity=".5" stroke-dasharray="7 12"/>
+<path d="M256 70 430 380H82Z" fill="none" stroke="url(#silver)" stroke-width="19" stroke-linejoin="round"/>
+<path d="M256 70 256 256 82 380" fill="none" stroke="#DCE5EF" stroke-width="9" opacity=".82"/>
+<path d="M256 256 430 380H82Z" fill="#153451" fill-opacity=".42" stroke="#55B8FF" stroke-width="5"/>
+<circle cx="256" cy="256" r="55" fill="#081624" stroke="url(#blue)" stroke-width="8"/>
+<circle cx="256" cy="256" r="18" fill="#55B8FF"/>
+<path d="M256 177v-26m0 210v-26m79-79h26m-210 0h26" stroke="#55B8FF" stroke-width="7" stroke-linecap="round"/>
+<path d="m256 70 0 186 174 124" fill="none" stroke="#FFFFFF" stroke-width="5" opacity=".7"/>
+</svg>
